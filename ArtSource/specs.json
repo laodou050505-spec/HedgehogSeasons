@@ -1,0 +1,80 @@
+{
+ "Hedgehog_Body": {
+  "faces": 24000
+ },
+ "Hedgehog_Ball": {
+  "faces": 24000
+ },
+ "Home_Burrow": {
+  "faces": 24000
+ },
+ "Tree_Dead": {
+  "faces": 24000
+ },
+ "Beehive": {
+  "faces": 24000
+ },
+ "Beaver": {
+  "faces": 24000
+ },
+ "Beaver_Lodge": {
+  "faces": 24000
+ },
+ "Mushroom_Big": {
+  "faces": 24000
+ },
+ "Windmill_Body": {
+  "faces": 24000
+ },
+ "Tree_Trunk": {
+  "faces": 20000
+ },
+ "Goose": {
+  "faces": 20000
+ },
+ "Perch": {
+  "faces": 20000
+ },
+ "Log": {
+  "faces": 20000
+ },
+ "StepStone": {
+  "faces": 12000
+ },
+ "IceSteps": {
+  "faces": 20000
+ },
+ "Bridge": {
+  "faces": 20000
+ },
+ "WindmillSails": {
+  "faces": 20000
+ },
+ "Sapling": {
+  "faces": 12000
+ },
+ "FlowerBud": {
+  "faces": 20000
+ },
+ "FlowerPlatform": {
+  "faces": 20000
+ },
+ "DandelionPuff": {
+  "faces": 12000
+ },
+ "Bee": {
+  "faces": 12000
+ },
+ "BerryCluster": {
+  "faces": 12000
+ },
+ "RedFruitPile": {
+  "faces": 20000
+ },
+ "Snowball": {
+  "faces": 12000
+ },
+ "BeaverDam": {
+  "faces": 20000
+ }
+}
