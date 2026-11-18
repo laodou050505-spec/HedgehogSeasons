@@ -254,6 +254,52 @@ namespace Siji
             }
         }
 
+        static Material logoMat;
+        /// <summary>出品署名布标：一小块米白布标（像手作上缝的品牌标），左边官方 TRIPO 标志、右边一行署名；深棕包边和封面板子同款，两端各一道缝线。
+        /// 标志用官方原图（黑字版，浅色底用）：整张等比贴上去，不改色、不裁、不拉伸，四周留白；不受场景光照影响。
+        /// xy = 布标露出部分的中心；宽度按文字长度自己算（中英文不一样长），始终以 xy 居中。tuck = 下沿再往下多做的一截（掖到板子后面，看不见）。</summary>
+        public static Transform MakerLabel(Transform parent, string text, Vector2 xy, float front, float tuck = 0)
+        {
+            const float LogoH = 0.017f;                                   // 标志本身（不算原图留白）的高度
+            const float ImgH = LogoH * 200f / 134f, ImgW = ImgH * 4f;       // 原图 800×200，标志占其中 692×134（左边留白 54）
+            const float VisW = ImgW * 692f / 800f;
+            const float Pad = 0.017f, Gap = 0.012f, TextH = 0.012f, Rim = 0.0045f;
+            var t = Node("MakerLabel", parent, new Vector3(xy.x, xy.y, front));
+            var tx = UIKit.Text(t, text, Vector3.zero, TextH, color: UIKit.Hex("#5a3a26"));
+            tx.ForceMeshUpdate(); float tw = tx.GetPreferredValues(text).x;
+            tx.rectTransform.sizeDelta = new Vector2(tw + 0.004f, TextH * 1.4f);
+            float w = Pad + VisW + Gap + tw + Pad;
+            var face = new MeshCombiner();
+            face.Extrude(UIShapes.RoundRect(w, LabelH + tuck, 0.007f), Thick, new Vector3(0, -tuck / 2, Thick * 0.5f), Quaternion.identity, UIKit.Hex("#fffaf0"));
+            VK.MeshObj("Felt", t, face, "FeltWhite", false).localPosition = Vector3.zero;
+            var back = new MeshCombiner();
+            back.Extrude(UIShapes.RoundRect(w + Rim * 2, LabelH + tuck + Rim * 2, 0.007f + Rim), 0.002f, new Vector3(0, -tuck / 2, Thick + 0.0002f + 0.001f), Quaternion.identity, UIKit.Hex("#6b4129"));
+            VK.MeshObj("FeltBack", t, back, "FeltWhite", false).localPosition = Vector3.zero;
+            // 两端各一道竖着的缝线（布标是两头缝住的）
+            var sc = UIKit.Hex("#b89468"); float sx = w / 2 - 0.0058f, sy = LabelH * 0.3f;
+            StitchTrail(t, new List<Vector2> { new Vector2(-sx, -sy), new Vector2(-sx, 0), new Vector2(-sx, sy) }, 0, sc, 0.0034f);
+            StitchTrail(t, new List<Vector2> { new Vector2(sx, -sy), new Vector2(sx, 0), new Vector2(sx, sy) }, 0, sc, 0.0034f);
+            float visL = -w / 2 + Pad;                                      // 标志可见部分的左边
+            var tex = Resources.Load<Texture2D>("UI/Brand/tripo_logo_black");
+            if (tex)
+            {
+                if (!logoMat) { logoMat = FeltLibrary.FromBase("Sticker", "Siji/Sticker"); logoMat.name = "TripoLogo"; logoMat.SetTexture("_MainTex", tex); logoMat.SetFloat("_ZTest", (float)UnityEngine.Rendering.CompareFunction.LessEqual); }
+                var q = Node("Logo", t, new Vector3(visL - ImgW * 54f / 800f + ImgW / 2, 0, -0.0006f));
+                var mesh = new Mesh { name = "LogoQuad" };
+                float hw = ImgW / 2, hh = ImgH / 2;
+                mesh.vertices = new[] { new Vector3(-hw, -hh, 0), new Vector3(hw, -hh, 0), new Vector3(-hw, hh, 0), new Vector3(hw, hh, 0) };
+                mesh.uv = new[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(0, 1), new Vector2(1, 1) };
+                mesh.triangles = new[] { 0, 2, 1, 1, 2, 3 };
+                mesh.RecalculateNormals(); mesh.RecalculateBounds();
+                q.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var mr = q.gameObject.AddComponent<MeshRenderer>(); mr.sharedMaterial = logoMat; mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; mr.receiveShadows = false;
+            }
+            tx.transform.localPosition = new Vector3(visL + VisW + Gap + tw / 2, 0, -0.0012f);
+            return t;
+        }
+        /// <summary>署名布标露出部分的高度。</summary>
+        public const float LabelH = 0.036f;
+
         /// <summary>圆鼓鼓的山丘布片（上半丘顶高、下半浅）。</summary>
         static List<Vector2> Hill(float w, float h, int seed)
         {

@@ -88,6 +88,11 @@ namespace Siji
             var boardBack = CoverKit.Blob(W + 0.026f, H + 0.026f, 11, 0.04f, 160);
             CoverKit.Patch(cover, "BoardBack", boardBack, UIKit.Hex("#6b4129"), new Vector2(0.003f, -0.005f), 0.0005f, 0, null, 0, 0.004f);
             CoverKit.Patch(cover, "Board", board, UIKit.Hex("#f6ead2"), Vector2.zero, -0.005f, 0, UIKit.StitchBrown, 0.015f, 0.005f);
+            // ── 出品署名：一块米白小布标从板子顶边正中探出来（下沿掖在板子后面），标志在前、署名在后；不能拖 ──
+            {
+                float topY = 0; foreach (var p in boardBack) if (Mathf.Abs(p.x) < 0.14f) topY = Mathf.Max(topY, p.y);
+                CoverKit.MakerLabel(cover, Loc.T("Tripo XR 出品"), new Vector2(0, topY - 0.005f - 0.0015f + CoverKit.LabelH / 2), 0.0048f, 0.016f);
+            }
             // ── 点缀：右上角一个小太阳，从“季”后面探出板外（全封面只有这一处和一两个字牌出血）──
             Toy("Sun", () => CoverKit.Patch(cover, "Sun", CoverKit.Blob(0.11f, 0.11f, 62, 0.02f, 128, 2f, 16, 0.07f), UIKit.Hex("#ffd45c"), Loc.En ? new Vector2(W / 2 - 0.05f, H / 2 - 0.01f) : new Vector2(0.356f, 0.191f), -0.0062f, 0, UIKit.Hex("#c98a1e"), 0.01f));
             // ── 标题字牌：四季配色 + 季节小饰片，沿缓弧排开 ──
@@ -173,6 +178,7 @@ namespace Siji
                 anim.SetStroll(hog.transform, 0.5f, 0.13f, groundY, 1.3f);
                 toys.hog = hog.transform;
             }
+            litUi = -1;   // 封面是整块重建的：物体总数常和上一次一样，按“数量变了才重套”的判断会漏掉 → 这里强制重新套一次固定光照（否则封面偏亮、转头会变色）
             cover.gameObject.SetActive(true);
             SijiAudio.I?.MenuMusic();
         }

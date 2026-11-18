@@ -139,9 +139,40 @@ namespace Siji.EditorTools
             EditorApplication.Exit(msg.StartsWith("Succeeded") ? 0 : 1);
         }
 
+        /// <summary>启动画面：去掉 Made with Unity，换成排版相同的 MADE WITH + TRIPO 标志（左边两行小字 MADE / WITH，右边官方标志）。
+        /// 仍用 Unity 自带的启动画面，只是关掉 Unity 标志、换成 Art/Brand/made_with_tripo.png（透明底）。
+        /// 头显（XR）里 Unity 不画“标志列表”，只认 Virtual Reality Splash Image 这一张贴图，所以再把不透明深色底的
+        /// made_with_tripo_vr.png 填进去——两处都要设。每次打包自动执行；图不在时保持原样。</summary>
+        [MenuItem("四季/应用启动画面（Made with Tripo）")]
+        public static void ApplySplash()
+        {
+            const string path = "Assets/_Siji/Art/Brand/made_with_tripo.png";
+            var ti = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (ti == null) { Debug.LogWarning("[四季] 没找到启动画面图 " + path + "，启动画面保持原样"); return; }
+            if (ti.textureType != TextureImporterType.Sprite || ti.mipmapEnabled || ti.textureCompression != TextureImporterCompression.Uncompressed)
+            { ti.textureType = TextureImporterType.Sprite; ti.spriteImportMode = SpriteImportMode.Single; ti.mipmapEnabled = false; ti.textureCompression = TextureImporterCompression.Uncompressed; ti.alphaIsTransparency = true; ti.SaveAndReimport(); }
+            var sp = AssetDatabase.LoadAssetAtPath<Sprite>(path);
+            if (!sp) { Debug.LogWarning("[四季] 启动画面图导入失败 " + path); return; }
+            PlayerSettings.SplashScreen.show = true;
+            PlayerSettings.SplashScreen.showUnityLogo = false;
+            PlayerSettings.SplashScreen.logos = new[] { PlayerSettings.SplashScreenLogo.Create(2f, sp) };
+            const string vrPath = "Assets/_Siji/Art/Brand/made_with_tripo_vr.png";
+            var vi = AssetImporter.GetAtPath(vrPath) as TextureImporter;
+            if (vi == null) { Debug.LogWarning("[四季] 没找到头显启动图 " + vrPath); return; }
+            if (vi.textureType != TextureImporterType.Default || vi.mipmapEnabled || vi.textureCompression != TextureImporterCompression.Uncompressed || vi.npotScale != TextureImporterNPOTScale.None)
+            { vi.textureType = TextureImporterType.Default; vi.mipmapEnabled = false; vi.textureCompression = TextureImporterCompression.Uncompressed; vi.npotScale = TextureImporterNPOTScale.None; vi.wrapMode = TextureWrapMode.Clamp; vi.sRGBTexture = true; vi.SaveAndReimport(); }
+            var vt = AssetDatabase.LoadAssetAtPath<Texture2D>(vrPath);
+            var all = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/ProjectSettings.asset");
+            if (!vt || all == null || all.Length == 0) { Debug.LogWarning("[四季] 头显启动图没设上"); return; }
+            var so = new SerializedObject(all[0]); var prop = so.FindProperty("m_VirtualRealitySplashScreen");
+            if (prop == null) { Debug.LogWarning("[四季] 这个版本的 Unity 没有 m_VirtualRealitySplashScreen"); return; }
+            if (prop.objectReferenceValue != vt) { prop.objectReferenceValue = vt; so.ApplyModifiedPropertiesWithoutUndo(); AssetDatabase.SaveAssets(); }
+        }
+
         [MenuItem("四季/打包 APK（PICO）")]
         public static string BuildApk()
         {
+            ApplySplash();
             if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.Android)
             {
                 if (!EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Android, BuildTarget.Android)) return "切换 Android 平台失败";

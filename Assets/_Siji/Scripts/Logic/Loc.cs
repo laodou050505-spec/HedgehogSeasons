@@ -27,6 +27,7 @@ namespace Siji.Logic
         {
             // ── 标题 / 章节 ──
             ["刺猬的四季"] = "Hedgehog Seasons",
+            ["Tripo XR 出品"] = "Tripo XR Developers",
             ["竖起大拇指转手腕换季节，帮小刺猬栗子回家"] = "Thumbs up and turn your wrist to change the season. Help Chestnut get home",
             ["小溪边"] = "By the Creek",
             ["山坡与风车"] = "Hills & Windmill",
