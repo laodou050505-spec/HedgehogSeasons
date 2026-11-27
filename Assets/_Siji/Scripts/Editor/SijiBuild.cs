@@ -29,9 +29,9 @@ namespace Siji.EditorTools
                 c.handTrackingSupportType = HandTrackingSupport.ControllersAndHands;
                 AssetDatabase.CreateAsset(c, PicoSettingPath);
             }
-            c.portalInited = true; c.handTracking = true; c.videoSeeThrough = true;
+            c.portalInited = true; c.handTracking = true; c.eyeTracking = true; c.eyetrackingCalibration = true; c.videoSeeThrough = true;
             EditorUtility.SetDirty(c); AssetDatabase.SaveAssets();
-            return $"hand={c.handTracking} vst={c.videoSeeThrough}";
+            return $"hand={c.handTracking} eye={c.eyeTracking} vst={c.videoSeeThrough}";
         }
 
         const string FontSrc = "Assets/_Siji/Art/Fonts/ZCOOLKuaiLe-Regular.ttf";   // 站酷快乐体，SIL OFL 1.1
@@ -61,6 +61,10 @@ namespace Siji.EditorTools
                 foreach (var g in Levels.Layout(lv).Gates) { var h = Levels.HintFor(g); sb.Append(h.Text).Append(h.Nudge); }
             }
             fa.TryAddCharacters(sb.ToString(), out string missing);
+            // 禁止打包时清空预烘焙字库，避免真机运行中主线程动态生成字形卡顿
+            var fso = new SerializedObject(fa);
+            var clearProp = fso.FindProperty("m_ClearDynamicDataOnBuild");
+            if (clearProp != null && clearProp.boolValue) { clearProp.boolValue = false; fso.ApplyModifiedPropertiesWithoutUndo(); }
             EditorUtility.SetDirty(fa); AssetDatabase.SaveAssets();
             if (!string.IsNullOrEmpty(missing)) Debug.LogWarning("[四季] 字体里没有这些字：" + missing);
             return fa;
@@ -97,7 +101,8 @@ namespace Siji.EditorTools
             var tpd = camGO.AddComponent<UnityEngine.InputSystem.XR.TrackedPoseDriver>();
             tpd.positionInput = new InputActionProperty(new InputAction("HeadPos", InputActionType.Value, "<XRHMD>/centerEyePosition", expectedControlType: "Vector3"));
             tpd.rotationInput = new InputActionProperty(new InputAction("HeadRot", InputActionType.Value, "<XRHMD>/centerEyeRotation", expectedControlType: "Quaternion"));
-            var pxr = origin.gameObject.AddComponent<PXR_Manager>(); pxr.foveationLevel = FoveationLevel.High;   // 固定注视点渲染（视野边缘降分辨率）：头显 GPU 性价比最高的优化
+            tpd.trackingStateInput = new InputActionProperty(new InputAction("Tracking State", InputActionType.Value, "<XRHMD>/trackingState", expectedControlType: "Integer"));
+            var pxr = origin.gameObject.AddComponent<PXR_Manager>(); pxr.foveationLevel = FoveationLevel.High; pxr.eyeTracking = true; pxr.openMRC = false;
             var lv = new GameObject("Level").AddComponent<LevelView>();
             var mr = origin.gameObject.AddComponent<SijiMR>();
             mr.cam = cam; mr.level = lv;
@@ -178,20 +183,29 @@ namespace Siji.EditorTools
                 if (!EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Android, BuildTarget.Android)) return "切换 Android 平台失败";
                 return "已切到 Android，等编译完成后再执行一次打包";
             }
+            // 统一清理旧 Gradle 资源，防止无论菜单还是命令行打包残留旧分片导致启动卡死
+            foreach (var d in new[] { "Library/Bee/Android/Prj/IL2CPP/Gradle/unityLibrary/src/main/assets", "Library/Bee/Android/Prj/Mono2x/Gradle/unityLibrary/src/main/assets" })
+            {
+                var full = Path.GetFullPath(Path.Combine(Application.dataPath, "..", d));
+                if (Directory.Exists(full)) { Directory.Delete(full, true); Debug.Log("[四季] 清掉旧的 Gradle 资源：" + full); }
+            }
             EnsurePico();
-            BuildMainScene();
+            EnsureFont();
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
             PlayerSettings.Android.applicationEntry = AndroidApplicationEntry.Activity;
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel29;
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "com.hedgehog.seasons");
-            PlayerSettings.bundleVersion = "0.1." + DateTime.Now.ToString("MMdd");
+            int vc = Mathf.Max(2, PlayerSettings.Android.bundleVersionCode + 1);
+            PlayerSettings.Android.bundleVersionCode = vc;
+            PlayerSettings.bundleVersion = "0.1." + DateTime.Now.ToString("MMdd") + "." + vc;
             Directory.CreateDirectory(Path.Combine(Application.dataPath, "../Builds"));
-            var path = Path.GetFullPath(Path.Combine(Application.dataPath, $"../Builds/HedgehogSeasons_{DateTime.Now:MMdd_HHmm}.apk"));
+            var path = Path.GetFullPath(Path.Combine(Application.dataPath, $"../Builds/HedgehogSeasons.apk"));
             var rep = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = new[] { MainScene }, locationPathName = path, target = BuildTarget.Android, targetGroup = BuildTargetGroup.Android, options = BuildOptions.None });
             var s = rep.summary;
             string msg = $"{s.result} 用时 {s.totalTime.TotalMinutes:0.0} 分钟 大小 {s.totalSize / 1048576f:0.0} MB 错误 {s.totalErrors} → {path}";
-            File.AppendAllText("/tmp/siji_build.txt", msg + "\n");
+            Directory.CreateDirectory(Path.Combine(Application.dataPath, "../Logs"));
+            File.WriteAllText(Path.Combine(Application.dataPath, "../Logs/siji_build.txt"), msg + "\n");
             Debug.Log("[四季] 打包：" + msg);
             return msg;
         }

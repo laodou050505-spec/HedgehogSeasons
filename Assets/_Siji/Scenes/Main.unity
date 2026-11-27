@@ -217,7 +217,15 @@ MonoBehaviour:
       m_Id: 045f7d8f-190f-4a9a-8abc-689a33dd6fd1
       m_Processors: 
       m_Interactions: 
-      m_SingletonActionBindings: []
+      m_SingletonActionBindings:
+      - m_Name: 
+        m_Id: 6d42006e-70cf-40e2-b78c-d5491112e554
+        m_Path: <XRHMD>/trackingState
+        m_Interactions: 
+        m_Processors: 
+        m_Groups: 
+        m_Action: Tracking State
+        m_Flags: 0
       m_Flags: 0
     m_Reference: {fileID: 0}
   m_PositionAction:
@@ -516,7 +524,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: ByteDance.PICO.XR::ByteDance.PICO.XR.PXR_Manager
   screenFade: 0
-  eyeTracking: 0
+  eyeTracking: 1
   trackingMode: -1
   sharpeningMode: 0
   sharpeningEnhance: 0
@@ -529,7 +537,7 @@ MonoBehaviour:
   adaptiveResolution: 0
   eyeFoveationLevel: -1
   foveatedRenderingMode: 0
-  openMRC: 1
+  openMRC: 0
   foregroundLayerMask:
     serializedVersion: 2
     m_Bits: 4294967295

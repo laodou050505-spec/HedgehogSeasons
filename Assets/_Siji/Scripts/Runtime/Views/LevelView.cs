@@ -220,8 +220,7 @@ namespace Siji
                 if (shown[i] != se && (!sd || sd.WaveAt(v.Center()) > 0.15f)) shown[i] = se;
                 v.Tick(dt, shown[i], Sim.Gs[v.G.Gi], Sim);
             }
-            var missed = new HashSet<string>();
-            foreach (var b in berries) b.Tick(dt, Sim.Got.Contains(b.Id), false);
+            for (int i = 0; i < berries.Count; i++) berries[i].Tick(dt, Sim.Got.Contains(berries[i].Id), false);
             jar.Tick(dt, Sim);
             PlaceHog(dt);
             home.Tick(dt, previewSeason >= 0 ? (Season)previewSeason : Sim.Season, Sim, Hog ? Hog.transform : null);

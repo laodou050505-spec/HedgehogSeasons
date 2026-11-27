@@ -38,6 +38,7 @@ Shader "Siji/FxFelt"
             half4 frag(Varyings i, bool front : SV_IsFrontFace) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(i);
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
                 half4 c = UNITY_ACCESS_INSTANCED_PROP(Props, _Color);
                 float3 n = normalize(i.nW) * (front ? 1 : -1);
                 float3 l = normalize(float3(0.25, 0.9, 0.35));

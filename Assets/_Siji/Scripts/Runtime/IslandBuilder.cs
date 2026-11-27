@@ -782,9 +782,9 @@ namespace Siji
                         break;
                 }
             }
-            bush.Build("SceneryBushes", parent, FeltLibrary.Get("Foliage"), FeltLibrary.Get("FoliageFuzz"));
+            bush.Build("SceneryBushes", parent, FeltLibrary.Get("Foliage"));
             stone.Build("SceneryStones", parent, FeltLibrary.Get("IslandRockSlab"));
-            moss.Build("SceneryMoss", parent, FeltLibrary.Get("Tuft"), FeltLibrary.Get("FoliageFuzz"));
+            moss.Build("SceneryMoss", parent, FeltLibrary.Get("Tuft"));
             fern.Build("SceneryFerns", parent, FeltLibrary.Get("Tuft"));
             var ap = apples.Build("SceneryApples", parent, FeltLibrary.Get("RedFruit"));
             if (ap) ap.AddComponent<SeasonDecor>().mask = new Vector4(0, 0, 1, 0);
@@ -1008,7 +1008,7 @@ namespace Siji
                 rock.Lump(p - n * rr * 0.55f - Vector3.up * rr * 0.4f + Vector3.Cross(Vector3.up, n) * (R() - 0.5f) * 0.01f, new Vector3(rr * (1 + 0.6f * R()), rr * (0.55f + 0.4f * R()), rr), R() * 10, new Color(g, g * 0.97f, g * 0.92f), p, 10, 7);
             }
             gapEdges.Clear(); gapFaces.Clear();
-            moss.Build("GapMoss", root, FeltLibrary.Get("IslandGrass"), FeltLibrary.Get("FoliageFuzz"));
+            moss.Build("GapMoss", root, FeltLibrary.Get("IslandGrass"));
             grass.Build("GapGrass", root, FeltLibrary.Get("Tuft"));
             rock.Build("GapRocks", root, FeltLibrary.Get("IslandRockSlab"));
         }

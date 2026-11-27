@@ -20,7 +20,7 @@ MonoBehaviour:
   faceTracking: 0
   lipsyncTracking: 0
   eyeTracking: 1
-  eyetrackingCalibration: 0
+  eyetrackingCalibration: 1
   enableETFR: 0
   foveationLevel: 2
   latelatching: 0

@@ -64,7 +64,8 @@ namespace Siji
             }
         }
 
-        float Floor => play && play.GetComponent<SijiSpace>() ? play.GetComponent<SijiSpace>().FloorY : 0;
+        SijiSpace _space;
+        float Floor { get { if (!_space && play) _space = play.GetComponent<SijiSpace>(); return _space ? _space.FloorY : 0f; } }
 
         /// <summary>换季的那一阵：一半从浮岛上弹起、往外飘进房间，一半从玩家头顶上方的房间里落下。</summary>
         public void Burst(Season se)

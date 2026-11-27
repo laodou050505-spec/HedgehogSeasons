@@ -373,7 +373,7 @@ namespace Siji
                     bu.Lump(G(q) - Vector3.up * 0.002f, new Vector3(r * 1.12f, r * 0.92f, r * 1.12f), a * 3 + i, new Color(0.9f + 0.05f * k, 0.9f + 0.05f * k, 0.9f + 0.05f * k), q, 14, 10);
                 }
             }
-            bu.Build("HomeBushes", parent, FeltLibrary.Get("Foliage"), FeltLibrary.Get("FoliageFuzz"));
+            bu.Build("HomeBushes", parent, FeltLibrary.Get("Foliage"));
             Path0 = path.Pos(lay.HomeS, 0);
             if (grand) BuildGrand(lay, path, parent, p, doorDir, side);
         }

@@ -380,15 +380,23 @@ namespace Siji
             if (!Modal && Time.frameCount - extFrame <= 1) hit = extBtn;   // 游戏中：用 SijiPlay 统一算出的目标
             else if (input)
             {
-                // 先看手指向（从肩膀经过手掌的射线，没捏的那只手或刚开始捏的手都算），没指着按钮再看视线
-                foreach (var hs in new[] { input.Right, input.Left })
+                // 眼动视线优先，视线未命中按钮时再用手指指向兜底，防止无形肩膀射线盲抢焦点（且消除每帧 new[]）
+                for (int bi = 0; bi < buttons.Count; bi++)
                 {
-                    var hr = play.HandRay(hs); if (!hr.HasValue) continue;
-                    foreach (var b in buttons) if (b && b.gameObject.activeInHierarchy && b.Hit(hr.Value, out float d) && d < bd) { bd = d; hit = b; }
+                    var b = buttons[bi];
+                    if (b && b.gameObject.activeInHierarchy && b.Hit(input.Gaze, out float d) && d < bd) { bd = d; hit = b; }
                 }
                 if (!hit)
-                    foreach (var b in buttons)
-                        if (b && b.gameObject.activeInHierarchy && b.Hit(input.Gaze, out float d) && d < bd) { bd = d; hit = b; }
+                    for (int hi = 0; hi < 2; hi++)
+                    {
+                        var hs = hi == 0 ? input.Right : input.Left;
+                        var hr = play.HandRay(hs); if (!hr.HasValue) continue;
+                        for (int bi = 0; bi < buttons.Count; bi++)
+                        {
+                            var b = buttons[bi];
+                            if (b && b.gameObject.activeInHierarchy && b.Hit(hr.Value, out float d) && d < bd) { bd = d; hit = b; }
+                        }
+                    }
             }
             var touched = TouchedButton(); if (touched) hit = touched;   // 食指正贴着的按钮优先亮（亮哪个按哪个）
             var ct = Toys; if (ct && ct.Holding) hit = null;   // 正拿着玩具：不选按钮
@@ -401,17 +409,33 @@ namespace Siji
             UpdateFollow(dt);
             RefreshHud();
             ApplyCamLight();
+            // 手柄模式切态温和提示（持续 >1.8s 且当前无 Toast 时提示放下手柄）
+            if (input && input.OnDevice && input.IsControllerMode)
+            {
+                ctrlHintT += Time.unscaledDeltaTime;
+                if (ctrlHintT >= 1.8f && toastT <= 0f)
+                {
+                    ctrlHintT = -4f;
+                    Toast(Loc.En ? "Set down controllers and raise both hands" : "请放下手柄，抬起双手操作", null);
+                }
+            }
+            else ctrlHintT = 0f;
             if (hintT > 0) { hintT -= dt; if (hintT <= 0) hint.gameObject.SetActive(false); }
             HintShowing = hint && hint.gameObject.activeInHierarchy;
             if (toastT > 0) { toastT -= dt; toast.localScale = Vector3.one * Mathf.Min(1, toastT * 3); if (toastT <= 0) toast.gameObject.SetActive(false); }
             if (winDelay > 0) { winDelay -= dt; if (winDelay <= 0) OpenWin(); }
             if (hud) hud.gameObject.SetActive(!Modal);
             if (play.dial) play.dial.gameObject.SetActive(endingT < 0 && !(ending && ending.gameObject.activeSelf) && !(howto && howto.gameObject.activeSelf) && !(menu && menu.gameObject.activeSelf) && !(settings && settings.gameObject.activeSelf) && !(cover && cover.gameObject.activeSelf) && !(pause && pause.gameObject.activeSelf));
+#if UNITY_EDITOR
             var kb = UnityEngine.InputSystem.Keyboard.current;
             if (kb != null && kb.mKey.wasPressedThisFrame) { if (pause && pause.gameObject.activeSelf) ClosePause(); else if (!Modal) OpenPause(); }   // 编辑器：M 暂停 / 继续
-            if (kb != null && kb.uKey.wasPressedThisFrame && Application.isEditor) { unlockAll = !unlockAll; if (menu && menu.gameObject.activeSelf) OpenMenu(); }   // 开发用：编辑器里按 U 临时全部解锁
+            if (kb != null && kb.uKey.wasPressedThisFrame) { unlockAll = !unlockAll; if (menu && menu.gameObject.activeSelf) OpenMenu(); }   // 开发用：编辑器里按 U 临时全部解锁
             if (kb != null && kb.lKey.wasPressedThisFrame) SijiSettings.SetLang(Loc.En ? Lang.Zh : Lang.En);   // 开发用：切语言
+#endif
         }
+        float ctrlHintT;
+        readonly List<Transform> followKeysTmp = new List<Transform>(8);
+        string lastHudTitleKey;
 
         // ───────── 事件 ─────────
         void OnEvent(SimEvent e)
@@ -478,9 +502,11 @@ namespace Siji
         {
             if (!Head || follow.Count == 0) return;
             bool ready = HeadReady;
-            var keys = new List<Transform>(follow.Keys);
-            foreach (var p in keys)
+            followKeysTmp.Clear();
+            foreach (var k in follow.Keys) followKeysTmp.Add(k);
+            for (int ki = 0; ki < followKeysTmp.Count; ki++)
             {
+                var p = followKeysTmp[ki];
                 if (!p) { follow.Remove(p); continue; }
                 if (!p.gameObject.activeInHierarchy || !ready) continue;
                 var (dist, down, placed, moving) = follow[p];
@@ -635,7 +661,12 @@ namespace Siji
         {
             var sim = play.Sim; if (sim == null || !hud) return;
             var lv = sim.Level;
-            hudTitle.text = lv.Id + "  " + Loc.T(lv.Name);
+            // 仅在关卡或语言变化时更新标题文字，消除每帧字符串拼接 GC
+            if (!ReferenceEquals(lastHudTitleKey, lv.Id))
+            {
+                lastHudTitleKey = lv.Id;
+                hudTitle.text = lv.Id + "  " + Loc.T(lv.Name);
+            }
             if (save.pouch != lastPouch) { hudPouch.text = "×" + save.pouch; lastPouch = save.pouch; }
             pouchBump = Mathf.MoveTowards(pouchBump, 0, Time.unscaledDeltaTime * 3);
             hudPouch.transform.localScale = Vector3.one * (1 + 0.5f * Mathf.Sin(pouchBump * Mathf.PI));
@@ -813,6 +844,7 @@ namespace Siji
                 Btn(pause, "pfollow", Loc.T(sp.Follow ? "自动跟随：开" : "自动跟随：关"), new Vector3(0, -0.155f, -0.012f), 0.16f, 0.044f, sp.Follow ? "#93b8df" : "#f8eedc", () => { sp.SetFollow(!sp.Follow); OpenPause(); }, 0.0145f);
             }
             pause.gameObject.SetActive(true);
+            UIKit.CamLight(pause); SetLayer(pause); litUi = -1; litDial = -1; // 强制刷新层级与相机光照，防止切换按钮后重建面板失层穿模
             PlaceInFront(pause, 0.62f, 0.1f);
             SijiAudio.I?.Play("panel");
         }
@@ -930,6 +962,7 @@ namespace Siji
             VolumeRow(Loc.T("音乐"), 0.005f, musicDots, () => SijiSettings.Music, SijiSettings.SetMusic, lx, z);
             VolumeRow(Loc.T("音效"), -0.055f, sfxDots, () => SijiSettings.Sfx, SijiSettings.SetSfx, lx, z);
             Btn(settings, "close", Loc.T("关闭"), new Vector3(0, -0.12f, -0.012f), 0.13f, 0.044f, "#97b274", CloseSettings, 0.017f);
+            UIKit.CamLight(settings); SetLayer(settings); litUi = -1; litDial = -1; // 防止切语言重建设置面板后因 hierarchyCount 未变而失层发白
             settings.gameObject.SetActive(had);
         }
 
@@ -955,12 +988,16 @@ namespace Siji
             RefreshDots();
             if (Loc.Current == builtLang) return;
             builtLang = Loc.Current;
-            // 换语言：HUD、设置面板就地重建；菜单在关掉设置回去时会按新语言重建；提示卡先收起
+            // 换语言：重建当前面板并重置层级/光照缓存与标题缓存
             if (hud) { buttons.RemoveAll(b => b && b.transform.IsChildOf(hud)); hudBtns.Clear(); Destroy(hud.gameObject); hud = null; }
-            BuildHud(); lastTurns = -1; lastPouch = -1; lastHolding = !play.holdingJar;
+            BuildHud(); lastTurns = -1; lastPouch = -1; lastHudTitleKey = null; lastHolding = !play.holdingJar;
             if (hint) hint.gameObject.SetActive(false);
             if (settings && settings.gameObject.activeSelf) BuildSettings();
             else if (menu && menu.gameObject.activeSelf) OpenMenu();
+            else if (pause && pause.gameObject.activeSelf) OpenPause();
+            else if (cover && cover.gameObject.activeSelf) OpenCover();
+            litUi = -1; litDial = -1;
+            ApplyCamLight();
         }
 
         // ───────── 过关 ─────────

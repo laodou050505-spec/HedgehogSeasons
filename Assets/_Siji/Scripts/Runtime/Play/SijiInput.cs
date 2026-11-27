@@ -26,10 +26,11 @@ namespace Siji
         Vector3 prevPalm; bool wasTracked;
         Quaternion prevRot; bool hasRot;
 
-        public const float PinchOn = 0.018f, PinchOff = 0.032f;
+        // 对齐 PICO B3110 真机实测黄金阈值（原 1.8cm 过严，现 2.5cm/4.0cm 并融合系统捏合状态）
+        public const float PinchOn = 0.025f, PinchOff = 0.040f;
 
-        /// <summary>喂一帧数据：pinchDist 是拇指尖到食指尖的距离（编辑器模拟时直接给 0 或 1）。</summary>
-        public void Feed(bool ok, Vector3 thumb, Vector3 index, Vector3 palmPos, float pinchDist, bool openHand, float dt)
+        /// <summary>喂一帧数据：pinchDist 是拇指尖到食指尖的距离；sysPinch 为 PICO 系统级捏合判定兜底。</summary>
+        public void Feed(bool ok, Vector3 thumb, Vector3 index, Vector3 palmPos, float pinchDist, bool openHand, float dt, bool sysPinch = false)
         {
             if (!ok)
             {
@@ -38,7 +39,7 @@ namespace Siji
             }
             tracked = true;
             bool was = pinch;
-            pinch = was ? pinchDist < PinchOff : pinchDist < PinchOn;
+            pinch = was ? (pinchDist < PinchOff || (sysPinch && pinchDist < 0.055f)) : (pinchDist < PinchOn || (sysPinch && pinchDist < 0.042f));
             pinchStart = !was && pinch;
             pinchEnd = was && !pinch;
             open = openHand && !pinch;
@@ -84,6 +85,8 @@ namespace Siji
         public Ray Gaze { get; private set; }
         public bool OnDevice => !Application.isEditor && XRSettings.isDeviceActive;
         public bool EyeTracked { get; private set; }
+        /// <summary>头显当前是否处于手柄输入模式（用于 UI 温和提示玩家放下手柄切回裸手操作）</summary>
+        public bool IsControllerMode { get; private set; }
 
         /// <summary>编辑器模拟：给一条射线，返回射线上“可以捏的东西”的距离（没有就返回 null）。由玩法层提供。</summary>
         public System.Func<Ray, float?> DepthHint;
@@ -110,7 +113,17 @@ namespace Siji
         Vector3 gazeDir;
         float simDepth = 0.6f; float yaw, pitch = 25; bool lookInit;
 
-        void Awake() => Instance = this;
+        HandAimState aimState;
+        readonly Vector3[] prevRawWrist = new Vector3[2], prevRawIdx = new Vector3[2];
+        readonly int[] freezeCnt = new int[2];
+
+        void Awake()
+        {
+            Instance = this;
+            if (eye.eyeDatas != null)
+                for (int i = 0; i < eye.eyeDatas.Length; i++)
+                    eye.eyeDatas[i].SetVersion(PXR_MotionTracking.PXR_EYE_TRACKING_API_VERSION);
+        }
         void OnDisable()
         {
             if (eyeStarted) { var stop = new EyeTrackingStopInfo(); PXR_MotionTracking.StopEyeTracking(ref stop); eyeStarted = false; eyeTried = false; }
@@ -131,9 +144,11 @@ namespace Siji
         // ───────── 头显 ─────────
         void PollDevice(float dt)
         {
-            bool handsActive = PXR_HandTracking.GetActiveInputDevice() == ActiveInputDevice.HandTrackingActive;
-            ReadHand(handsActive, HandType.HandLeft, Left, dt);
-            ReadHand(handsActive, HandType.HandRight, Right, dt);
+            var dev = PXR_HandTracking.GetActiveInputDevice();
+            bool handsActive = dev == ActiveInputDevice.HandTrackingActive;
+            IsControllerMode = dev == ActiveInputDevice.ControllerActive;
+            ReadHand(handsActive, HandType.HandLeft, Left, dt, 0);
+            ReadHand(handsActive, HandType.HandRight, Right, dt, 1);
             EyeTracked = ReadEye(out var e);
             var ct = cam.transform;
             var target = EyeTracked ? e : new Ray(ct.position, ct.forward);
@@ -142,20 +157,30 @@ namespace Siji
             Gaze = new Ray(target.origin, gazeDir.normalized);
         }
 
-        void ReadHand(bool active, HandType type, HandState h, float dt)
+        void ReadHand(bool active, HandType type, HandState h, float dt, int idx)
         {
-            if (!active || !PXR_HandTracking.GetJointLocations(type, ref locs) || locs.isActive == 0 || locs.jointLocations == null) { h.Feed(false, default, default, default, 1, false, dt); return; }
-            const ulong need = (ulong)HandLocationStatus.PositionValid;
+            if (!active || !PXR_HandTracking.GetJointLocations(type, ref locs) || locs.isActive == 0 || locs.jointLocations == null) { freezeCnt[idx] = 0; h.Feed(false, default, default, default, 1, false, dt); return; }
+            const ulong need = (ulong)(HandLocationStatus.PositionValid | HandLocationStatus.PositionTracked);
             bool okAll = true;
-            Vector3 P(HandJoint j) { var l = locs.jointLocations[(int)j]; if (((ulong)l.locationStatus & need) == 0) okAll = false; return ToWorld(l.pose.Position.ToVector3()); }
+            Vector3 P(HandJoint j) { var l = locs.jointLocations[(int)j]; if (((ulong)l.locationStatus & need) != need) okAll = false; return ToWorld(l.pose.Position.ToVector3()); }
             var thumb = P(HandJoint.JointThumbTip); var index = P(HandJoint.JointIndexTip);
             var wrist = P(HandJoint.JointWrist); var mid = P(HandJoint.JointMiddleProximal);
             var midTip = P(HandJoint.JointMiddleTip); var ringTip = P(HandJoint.JointRingTip);
-            if (!okAll) { h.Feed(false, default, default, default, 1, false, dt); return; }
+            if (!okAll) { freezeCnt[idx] = 0; h.Feed(false, default, default, default, 1, false, dt); return; }
+            // 硬件追踪卡帧/冻结帧过滤（连续 14 帧零位移视为冻结，避免幽灵手悬空误触）
+            var rw = locs.jointLocations[(int)HandJoint.JointWrist].pose.Position.ToVector3();
+            var ri = locs.jointLocations[(int)HandJoint.JointIndexTip].pose.Position.ToVector3();
+            if ((rw - prevRawWrist[idx]).sqrMagnitude == 0f && (ri - prevRawIdx[idx]).sqrMagnitude == 0f)
+            {
+                if (++freezeCnt[idx] >= 14) { h.Feed(false, default, default, default, 1, false, dt); return; }
+            }
+            else { freezeCnt[idx] = 0; prevRawWrist[idx] = rw; prevRawIdx[idx] = ri; }
             var palm = Vector3.Lerp(wrist, mid, 0.6f);
             // 张开手：中指、无名指都伸直（指尖离掌心远）
             bool open = Vector3.Distance(midTip, palm) > 0.075f && Vector3.Distance(ringTip, palm) > 0.065f;
-            h.Feed(true, thumb, index, palm, Vector3.Distance(thumb, index), open, dt);
+            bool sysPinch = PXR_HandTracking.GetAimState(type, ref aimState) &&
+                            ((aimState.aimStatus & HandAimStatus.AimIndexPinching) != 0 || aimState.touchStrengthRay > 0.85f);
+            h.Feed(true, thumb, index, palm, Vector3.Distance(thumb, index), open, dt, sysPinch);
             // 手的朝向：手指方向（手腕→中指根）+ 掌心横向（小指根→食指根）
             var idxP = P(HandJoint.JointIndexProximal); var litP = P(HandJoint.JointLittleProximal);
             var fwd = mid - wrist; var across = idxP - litP;
@@ -202,15 +227,24 @@ namespace Siji
         bool ReadEyeData(out Ray ray)
         {
             ray = default;
-            var info = new EyeTrackingDataGetInfo { displayTime = 0, flags = EyeTrackingDataGetFlags.PXR_EYE_POSITION | EyeTrackingDataGetFlags.PXR_EYE_ORIENTATION };
+            var info = new EyeTrackingDataGetInfo
+            {
+                displayTime = 0,
+                flags = EyeTrackingDataGetFlags.PXR_EYE_POSITION | EyeTrackingDataGetFlags.PXR_EYE_ORIENTATION
+            };
             if (PXR_MotionTracking.GetEyeTrackingData(ref info, ref eye) != 0 || eye.eyeDatas == null) return false;
             var cmb = eye.eyeDatas[(int)PerEyeUsage.Combined];
             if (cmb.isPoseValid == 0) return false;
-            if (cmb.isOpennessValid != 0 && cmb.openness < 0.05f) return false;   // 真正闭眼才不用（以前 0.2 太严：眯眼 / 戴眼镜的人常被当成一直在眨眼，整局退回头部朝向）
+            if (cmb.isOpennessValid != 0 && cmb.openness < 0.05f) return false;   // 真正闭眼才不用
             var o = new Vector3(cmb.pose.position.x, cmb.pose.position.y, -cmb.pose.position.z);
             var q = new Quaternion(cmb.pose.orientation.x, cmb.pose.orientation.y, -cmb.pose.orientation.z, -cmb.pose.orientation.w);
-            var dir = trackingOrigin ? trackingOrigin.TransformDirection(q * Vector3.forward) : q * Vector3.forward;
-            ray = new Ray(ToWorld(o), dir.normalized);
+            if (float.IsNaN(o.x) || float.IsNaN(q.x)) return false;
+            var rawDir = q * Vector3.forward;
+            if (rawDir.sqrMagnitude < 1e-6f) return false;
+            var dir = trackingOrigin ? trackingOrigin.TransformDirection(rawDir) : rawDir;
+            // 对齐官方 PXR_EyeGazeCursorDriver：若设备返回原点全 0 则退回相机眼心位置
+            var worldOrigin = o.sqrMagnitude > 1e-6f ? ToWorld(o) : (cam ? cam.transform.position : Vector3.zero);
+            ray = new Ray(worldOrigin, dir.normalized);
             return true;
         }
 

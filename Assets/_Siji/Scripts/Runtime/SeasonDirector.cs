@@ -87,14 +87,18 @@ namespace Siji
             Push();
         }
 
+        readonly Vector4[] _grassBuf = new Vector4[4], _foliageBuf = new Vector4[4];
+        bool _dirty = true;
+
         void Update()
         {
             if (radius < waveMax + waveSoft)
             {
                 radius += waveSpeed * (Application.isPlaying ? Time.deltaTime : 0.05f);
                 if (radius >= waveMax + waveSoft) { from = Current; radius = 99; }
+                _dirty = true;
             }
-            Push();
+            if (_dirty || !Application.isPlaying) { _dirty = false; Push(); }
         }
 
         void Push()
@@ -106,15 +110,14 @@ namespace Siji
             Shader.SetGlobalVector(IdJar, new Vector4(jarPos.x, jarPos.y, jarPos.z, jarRadius));
             Shader.SetGlobalFloat(IdJarSeason, (int)jarSeason);
             Shader.SetGlobalFloat(IdJarOn, jarOn ? 1 : 0);
-            Shader.SetGlobalVectorArray(IdGrass, Lin(grass));
-            Shader.SetGlobalVectorArray(IdFoliage, Lin(foliage));
+            Shader.SetGlobalVectorArray(IdGrass, Lin(grass, _grassBuf));
+            Shader.SetGlobalVectorArray(IdFoliage, Lin(foliage, _foliageBuf));
             Shader.SetGlobalColor(IdSnow, snow.linear);
             SeasonDecor.RefreshAll();
         }
 
-        static Vector4[] Lin(Color[] c)
+        static Vector4[] Lin(Color[] c, Vector4[] r)
         {
-            var r = new Vector4[4];
             for (int i = 0; i < 4; i++) { var l = c[Mathf.Min(i, c.Length - 1)].linear; r[i] = new Vector4(l.r, l.g, l.b, 1); }
             return r;
         }

@@ -14,20 +14,40 @@ namespace Siji
         public Camera cam;
         public LevelView level;
         public int startLevel = 0;
-        bool aligned, floorSet; float retry;
+        bool aligned, floorSet, passthroughApplied; float retry;
+        readonly List<XRInputSubsystem> subs = new List<XRInputSubsystem>();
 
         void Start()
         {
-            ApplyPassthrough();
-            if (level) level.Build(startLevel);
+            ApplyPassthrough(false);
+            // 若场景已有 SijiUI，由 SijiUI 按进度统一加载关卡，避免启动重复构建两遍浮岛
+            if (level && !FindAnyObjectByType<SijiUI>()) level.Build(startLevel);
         }
 
-        void OnApplicationPause(bool paused) { if (!paused) ApplyPassthrough(); }
+        void OnDestroy()
+        {
+            for (int i = 0; i < subs.Count; i++) if (subs[i] != null) subs[i].trackingOriginUpdated -= OnOriginUpdated;
+        }
 
-        void ApplyPassthrough()
+        void OnOriginUpdated(XRInputSubsystem s)
+        {
+            // 玩家长按系统键回中后重新对齐浮岛中心
+            if (aligned && cam) Align();
+        }
+
+        void OnApplicationPause(bool paused) { if (!paused) ApplyPassthrough(true); }
+        void OnApplicationFocus(bool focus) { if (focus) ApplyPassthrough(true); }
+
+        void ApplyPassthrough(bool forceReset)
         {
             if (Application.isEditor || !XRSettings.isDeviceActive) return;
+            // 避免 PXR_Manager.EnableVideoSeeThrough setter 缓存短路导致后台恢复黑屏
+            if (forceReset) ByteDance.PICO.XR.PXR_Manager.EnableVideoSeeThrough = false;
             ByteDance.PICO.XR.PXR_Manager.EnableVideoSeeThrough = true;
+            ByteDance.PICO.XR.PXR_Plugin.Boundary.UPxr_SetSeeThroughBackground(true);
+            // 锁定 PICO 72Hz 舒适流畅档，避免在 90Hz 下轻微波动触发 45Hz 半帧掉帧
+            ByteDance.PICO.XR.PXR_Plugin.System.UPxr_SetSystemDisplayFrequency(72f);
+            passthroughApplied = true;
             if (cam) { cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0, 0, 0, 0); }
         }
 
@@ -50,20 +70,27 @@ namespace Siji
         {
             if (XRSettings.isDeviceActive && cam)
             {
-                if (!aligned && cam.transform.localPosition.sqrMagnitude > 0.01f) Align();
+                // 冷启动 XR 晚于 Start() 激活时在此补开透视，防止整局卡在不透明米色背景
+                if (!passthroughApplied) ApplyPassthrough(false);
                 if (!floorSet)
                 {
                     retry -= Time.unscaledDeltaTime;
                     if (retry <= 0)
                     {
-                        retry = 1;
-                        var subs = new List<XRInputSubsystem>();
+                        retry = 0.25f;
                         SubsystemManager.GetSubsystems(subs);
-                        foreach (var s in subs)
+                        for (int i = 0; i < subs.Count; i++)
+                        {
+                            var s = subs[i];
+                            if (s == null) continue;
                             if ((s.GetSupportedTrackingOriginModes() & TrackingOriginModeFlags.Floor) != 0)
                                 floorSet |= s.TrySetTrackingOriginMode(TrackingOriginModeFlags.Floor);
+                            s.trackingOriginUpdated -= OnOriginUpdated;
+                            s.trackingOriginUpdated += OnOriginUpdated;
+                        }
                     }
                 }
+                if (floorSet && !aligned && cam.transform.localPosition.sqrMagnitude > 0.01f) Align();
             }
         }
     }

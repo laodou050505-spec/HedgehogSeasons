@@ -14,7 +14,8 @@ Shader "Siji/Sticker"
         {
             Name "Sticker"
             Tags { "LightMode"="UniversalForward" }
-            Blend SrcAlpha OneMinusSrcAlpha
+            // 分离 Alpha 混合：防止半透明贴纸/图标在 MR 下挖穿前景不透明度
+            Blend SrcAlpha OneMinusSrcAlpha, One OneMinusSrcAlpha
             ZWrite Off ZTest [_ZTest] Cull Off
             HLSLPROGRAM
             #pragma vertex vert

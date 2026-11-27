@@ -65,6 +65,7 @@ Shader "Siji/FeltFuzz"
 
     half4 FragShell(V i, float layer)
     {
+        UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
         if (i.color.a < 0.5) discard;
         float3 n = normalize(i.n);
         float3 vd = normalize(GetWorldSpaceViewDir(i.ws));
@@ -112,14 +113,15 @@ Shader "Siji/FeltFuzz"
             #pragma multi_compile_instancing
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
-            V vert(A v) { return VertShell(v, 0.34); }
-            half4 frag(V i) : SV_Target { return FragShell(i, 0.34); }
+            V vert(A v) { return VertShell(v, 0.42); }
+            half4 frag(V i) : SV_Target { return FragShell(i, 0.42); }
             ENDHLSL
         }
 
+        // 精简为内外双壳（0.42 + 0.95），保留立体绒毛质感的同时直接减少 1/3 AlphaToMask 填充开销
         Pass
         {
-            Name "FuzzMid"
+            Name "FuzzOuter"
             Tags { "LightMode"="UniversalForward" }
             Cull Back ZWrite On AlphaToMask On
             HLSLPROGRAM
@@ -128,24 +130,8 @@ Shader "Siji/FeltFuzz"
             #pragma multi_compile_instancing
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
-            V vert(A v) { return VertShell(v, 0.67); }
-            half4 frag(V i) : SV_Target { return FragShell(i, 0.67); }
-            ENDHLSL
-        }
-
-        Pass
-        {
-            Name "FuzzOuter"
-            Tags { "LightMode"="UniversalForwardOnly" }
-            Cull Back ZWrite On AlphaToMask On
-            HLSLPROGRAM
-            #pragma vertex vert
-            #pragma fragment frag
-            #pragma multi_compile_instancing
-            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
-            #pragma multi_compile_fragment _ _SHADOWS_SOFT
-            V vert(A v) { return VertShell(v, 1.0); }
-            half4 frag(V i) : SV_Target { return FragShell(i, 1.0); }
+            V vert(A v) { return VertShell(v, 0.95); }
+            half4 frag(V i) : SV_Target { return FragShell(i, 0.95); }
             ENDHLSL
         }
     }

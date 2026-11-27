@@ -9,6 +9,9 @@
 /[Mm]emoryCaptures/
 /[Rr]ecordings/
 
+# 本地 PICO SDK 副本（不入库）
+/PICO-SDK/
+
 # 编辑器截图用的预览场景（SijiPreview 会重新生成）
 /Assets/_Siji/Scenes/Preview.unity
 /Assets/_Siji/Scenes/Preview.unity.meta
@@ -39,3 +42,6 @@ __pycache__/
 *_BurstDebugInformation_DoNotShip/
 crashlytics-buildid.txt
 sysinfo.txt
+
+# Unity 6 生成的解决方案文件
+*.slnx

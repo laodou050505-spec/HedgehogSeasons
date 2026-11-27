@@ -89,23 +89,25 @@ namespace Siji
             Target t = new Target { kind = TNone, pad = -1 };
             if (!(ui && ui.Modal))
             {
-                // 手边能碰到的交互点（直接接触最明确）
-                foreach (var hs in new[] { input.Right, input.Left })
+                // ① 手边能直接碰到的交互点（直接接触最明确；避免 new[] 每帧分配）
+                for (int hi = 0; hi < 2; hi++)
                 {
+                    var hs = hi == 0 ? input.Right : input.Left;
                     if (!hs.tracked || grabs.ContainsKey(hs.side)) continue;
                     var (nv, nh) = Nearest(hs.pt, null);
                     if (nv != null) { t = new Target { kind = THandle, view = nv, h = nh, pad = -1 }; break; }
                 }
-                // 手的指向（没在捏住东西的手）
+                // ② 眼动视线优先（避免无形肩膀手射线盲抢眼动焦点）
+                if (t.kind == TNone) t = Along(input.Gaze);
+                // ③ 视线没落到目标时，再用没在捏东西的手指向兜底
                 if (t.kind == TNone)
-                    foreach (var hs in new[] { input.Right, input.Left })
+                    for (int hi = 0; hi < 2; hi++)
                     {
+                        var hs = hi == 0 ? input.Right : input.Left;
                         if (grabs.ContainsKey(hs.side)) continue;
                         var hr = HandRay(hs); if (!hr.HasValue) continue;
                         var a = Along(hr.Value); if (a.kind != TNone) { t = a; break; }
                     }
-                // 手没指着东西：看视线
-                if (t.kind == TNone) t = Along(input.Gaze);
             }
             bool anyGrab = grabs.Count > 0;
             if (!anyGrab)   // 正捏着东西时目标不变（不然拖动时目标会跳）
@@ -116,8 +118,8 @@ namespace Siji
             if (dial) dial.hoverSeason = target.kind == TPad ? target.pad : -1;
         }
 
-        /// <summary>指着转盘季节捏一下换季（已关闭：用户要求换季只用转手腕这一种方式）。</summary>
-        public const bool PadPinchEnabled = false;
+        /// <summary>保留转盘主操作，同时开启点击转盘四季扇区作为换季兜底（防卡 1-1 教程）。</summary>
+        public const bool PadPinchEnabled = true;
 
         // ───────── 换季：竖着大拇指转手腕（唯一的换季方式）─────────
         //   竖起大拇指（其余四指握拳）停稳一下 = 待命，记下这时拇指的方向（不要求正好竖直）。
@@ -580,9 +582,10 @@ namespace Siji
 
         // 手边的季节环：伸手时在手边浮出一圈细木环 + 四季小珠，转动时指针珠跟着走、下一季那颗慢慢亮起，转到位“咔哒”闪一下
         MaterialPropertyBlock ringMpb;
-        /// <summary>这只手的手腕正在转（最近半秒里转过 15° 以上）。</summary>
+        /// <summary>这只手正在竖大拇指换季或手腕正在转（屏蔽 pinchStart 误触）。</summary>
         bool TwistingHand(string side)
         {
+            if (turns.TryGetValue(side, out var tn) && tn.armed) return true;
             if (!twists.TryGetValue(side, out var t) || !t.has || t.hist.Count == 0) return false;
             float now = Time.unscaledTime, lo = float.MaxValue, hi = float.MinValue;
             foreach (var e in t.hist) if (now - e.t < TwistSpan) { lo = Mathf.Min(lo, e.r); hi = Mathf.Max(hi, e.r); }
@@ -878,6 +881,7 @@ namespace Siji
 
         void DevKeys()
         {
+#if UNITY_EDITOR
             var kb = UnityEngine.InputSystem.Keyboard.current;
             if (kb == null || !level) return;
             if (kb.digit1Key.wasPressedThisFrame) SetSeason(Season.Spring);
@@ -889,6 +893,7 @@ namespace Siji
             if (kb.pKey.wasPressedThisFrame) LoadLevel((level.levelIndex - 1 + n) % n);
             if (kb.rKey.wasPressedThisFrame) LoadLevel(level.levelIndex);
             if (kb.jKey.wasPressedThisFrame && Sim != null && Sim.Level.Jars > 0) holdingJar = !holdingJar;
+#endif
         }
 
         public void LoadLevel(int index)

@@ -110,11 +110,17 @@ Shader "Siji/Felt"
                 float2 nx = tx.rg * 2 - 1, ny = ty.rg * 2 - 1, nz = tz.rg * 2 - 1;
                 d = float3(0, nx.y, nx.x) * bw.x + float3(ny.x, 0, ny.y) * bw.y + float3(nz.x, nz.y, 0) * bw.z;
             }
-            float3 Fiber(float3 ws, float3 n, out float h)
+            float3 Fiber(float3 ws, float3 n, out float h, bool singleLayer)
             {
                 float3 bw = pow(abs(n), 4); bw /= (bw.x + bw.y + bw.z + 1e-5);
-                float h1, h2; float3 d1, d2;
+                float h1; float3 d1;
                 FiberLayer(ws * _FiberScale, bw, h1, d1);
+                if (singleLayer)
+                {
+                    h = saturate(h1);
+                    return normalize(n + d1 * (0.85 * _FiberStrength));
+                }
+                float h2; float3 d2;
                 FiberLayer(ws.zxy * _FiberScale * 2.37 + 0.37, bw.zxy, h2, d2);
                 h = saturate(h1 * 0.62 + h2 * 0.38);
                 return normalize(n + (d1 * 0.7 + d2.yzx * 0.5) * _FiberStrength);
@@ -122,28 +128,29 @@ Shader "Siji/Felt"
 
             half4 frag(V i) : SV_Target
             {
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
                 if (_ClipOn > 0.5) clip(min(dot(i.os, _ClipPlane.xyz) + _ClipPlane.w, dot(i.os, _ClipPlane2.xyz) + _ClipPlane2.w));   // 雷劈断的树：切掉根部
                 float3 ng = normalize(i.n);
                 float h;
                 float3 n;
-                // 会走动的角色：纤维钉在物体空间，不会在身上“游动”
+                bool isCamUi = _CamLight > 0.5;
+                // 优化：统一采用单层高质量三平面纤维 + 双频斑驳，每像素纹理采样从 9~10 次降至 5~6 次，大幅降低移动端 GPU 带宽
                 float3 fp = i.ws;
-                if (_FiberObj > 0.5 || _CamLight > 0.5)
+                if (_FiberObj > 0.5 || isCamUi)
                 {
                     float3 nos = normalize(TransformWorldToObjectDir(ng));
-                    n = TransformObjectToWorldDir(Fiber(i.os, nos, h));
+                    n = TransformObjectToWorldDir(Fiber(i.os, nos, h, true));
                     fp = i.os;
                 }
-                else n = Fiber(i.ws, ng, h);
+                else n = Fiber(i.ws, ng, h, true);
                 float3 vd = normalize(GetWorldSpaceViewDir(i.ws));
 
                 half3 baseC = _Color.rgb * i.color.rgb * SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv).rgb;
-                // 羊毛毡的大块色差：低频斑驳（明暗 + 微微偏暖 / 偏冷）
+                // 羊毛毡的大块色差：低频斑驳（复用纤维高度 h 替代第 3 次随机斑驳采样，降低移动端带宽开销）
                 float3 mp = fp * _FiberScale * 0.07;
                 float m1 = SAMPLE_TEXTURE2D(_FiberMap, sampler_FiberMap, mp.xz + mp.y * 0.37).b;
-                float m2 = SAMPLE_TEXTURE2D(_FiberMap, sampler_FiberMap, mp.zy * 0.71 + 0.3).b;
-                float m3 = SAMPLE_TEXTURE2D(_FiberMap, sampler_FiberMap, mp.xz * 3.7 + mp.y * 1.3 + 0.61).b;
-                float mott = (m1 + m2) * 0.5 - 0.5 + (m3 - 0.5) * 0.45;
+                float m2 = isCamUi ? m1 : SAMPLE_TEXTURE2D(_FiberMap, sampler_FiberMap, mp.zy * 0.71 + 0.3).b;
+                float mott = (m1 + m2) * 0.5 - 0.5 + (h - 0.5) * 0.35;
                 half3 mottle = half3(1 + mott * 0.34, 1 + mott * 0.26, 1 + mott * 0.08);
                 float fib = 0.62 + 0.62 * h + 0.22 * smoothstep(0.72, 0.92, h);          // 缝隙更暗、浮在表面的亮纤维更亮
                 baseC *= lerp(fib * mottle, 1, _Grain);   // 纤维明暗起伏 + 斑驳（木头不要）
@@ -290,7 +297,7 @@ Shader "Siji/Felt"
             struct A { float4 positionOS : POSITION; float3 pivot : TEXCOORD1; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct V { float4 positionCS : SV_POSITION; float3 os : TEXCOORD0; UNITY_VERTEX_OUTPUT_STEREO };
             V vert(A v) { V o; UNITY_SETUP_INSTANCE_ID(v); UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o); o.os = SijiSeasonScale(v.positionOS.xyz, v.pivot); o.positionCS = TransformObjectToHClip(o.os); return o; }
-            half4 frag(V i) : SV_Target { if (_ClipOn > 0.5) clip(min(dot(i.os, _ClipPlane.xyz) + _ClipPlane.w, dot(i.os, _ClipPlane2.xyz) + _ClipPlane2.w)); return 0; }
+            half4 frag(V i) : SV_Target { UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i); if (_ClipOn > 0.5) clip(min(dot(i.os, _ClipPlane.xyz) + _ClipPlane.w, dot(i.os, _ClipPlane2.xyz) + _ClipPlane2.w)); return 0; }
             ENDHLSL
         }
     }

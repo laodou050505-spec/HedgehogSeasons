@@ -22,7 +22,8 @@ Shader "Siji/FeltWater"
         {
             Name "ForwardLit"
             Tags { "LightMode"="UniversalForward" }
-            Blend SrcAlpha OneMinusSrcAlpha
+            // 分离 Alpha 混合：避免半透明水面拉低 Framebuffer Alpha 导致 MR 透视穿帮
+            Blend SrcAlpha OneMinusSrcAlpha, One OneMinusSrcAlpha
             ZWrite On Cull Back
             HLSLPROGRAM
             #pragma vertex vert
@@ -50,6 +51,7 @@ Shader "Siji/FeltWater"
             }
             half4 frag(V i) : SV_Target
             {
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
                 float3 n = normalize(i.n);
                 float t = _Time.y * _Flow * (1 - _Ice);
                 // 羊毛纤维（世界空间俯视采样）

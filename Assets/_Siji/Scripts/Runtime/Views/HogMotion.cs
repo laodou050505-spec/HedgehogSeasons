@@ -92,7 +92,15 @@ namespace Siji
             }
             if (active.Count == 0) { field = null; return; }
             int sig = 17;
-            foreach (var c in active) { var m = c.transform.localToWorldMatrix; sig = sig * 31 + c.GetHashCode(); sig = sig * 31 + (m.GetColumn(3) * 2000 + m.GetColumn(1) * 500 + m.GetColumn(0) * 300).GetHashCode(); }
+            // 用相对浮岛的局部矩阵做缓存签名，彻底消除转岛时每帧数百次物理 Raycast 重建高度场
+            var invLv = lv.transform.worldToLocalMatrix;
+            for (int ci = 0; ci < active.Count; ci++)
+            {
+                var c = active[ci];
+                var m = invLv * c.transform.localToWorldMatrix;
+                sig = sig * 31 + c.GetHashCode();
+                sig = sig * 31 + (m.GetColumn(3) * 2000 + m.GetColumn(1) * 500 + m.GetColumn(0) * 300).GetHashCode();
+            }
             if (field != null && field.sig == sig && Math.Abs(field.s0 - lo) < 1e-6) return;
             Physics.SyncTransforms();
             const float ds = 0.002f;
@@ -269,11 +277,16 @@ namespace Siji
 
         /// <summary>转身面向玩家（玩家在浮岛原点）。</summary>
         float waitT, homeT;
+        Camera _cachedCam;
+        readonly System.Collections.Generic.List<Vector2> _hullTmp = new System.Collections.Generic.List<Vector2>(32);
+
         /// <summary>朝玩家转一点（k = 转过去的比例）。玩家位置按摄像机实际位置算（小岛模式下玩家不在岛心）。</summary>
         Quaternion LookAtPlayer(Quaternion along, Vector3 p, float k)
         {
-            if (k <= 0.001f || !Camera.main) return along;
-            var look = lv.transform.InverseTransformPoint(Camera.main.transform.position) - p; look.y = 0;
+            if (k <= 0.001f) return along;
+            if (!_cachedCam) _cachedCam = Camera.main;
+            if (!_cachedCam) return along;
+            var look = lv.transform.InverseTransformPoint(_cachedCam.transform.position) - p; look.y = 0;
             if (look.sqrMagnitude < 1e-6f) return along;
             return Quaternion.Slerp(along, Quaternion.LookRotation(look.normalized, Vector3.up), k);
         }
@@ -306,7 +319,7 @@ namespace Siji
             float halfChord = Vector3.Distance(b, f) * 0.5f;
             // 肚皮底下那一段地面的“上凸包”（在连线坐标系里）：凹角处凸包就是这条连线；坎沿那种凸角，凸包是“后脚—坎沿—前脚”两段。
             // 身体落在刺猬当前位置正上方的那一段凸包上、沿那一段的方向——翻坎沿时身体搭在坎沿和一只脚之间转过去，既不嵌进去也不整体悬空。
-            var hull = new System.Collections.Generic.List<Vector2>();
+            var hull = _hullTmp; hull.Clear();
             double lo = Math.Min(sb, sf), hi = Math.Max(sb, sf);
             for (int i = 0; i <= 40; i++)
             {

@@ -251,6 +251,7 @@ namespace Siji.Logic
             ["卡住会冒泡，浆果换提示"] = "Stuck? Look for the bubble. Berries buy hints",
             ["捏住两侧箭头转浮岛"] = "Pinch the side arrows to turn the island",
             ["路上捡浆果换提示"] = "Pick up berries to buy hints",
+            ["拖动"] = "Move",
             ["拖动小岛"] = "Move island",
             ["小岛"] = "Mini",
             ["大岛"] = "Big",
