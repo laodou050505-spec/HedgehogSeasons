@@ -179,7 +179,7 @@ namespace Siji
             switch (e.Type)
             {
                 case "season":
-                    Play("season"); Play("season_" + e.Season, null, 1, 1, 0.12f);
+                    Play("season");   // （以前还会请求不存在的 season_春夏秋冬：每次换季在头显上打一条带堆栈的警告，已去掉）
                     break;
                 case "geese": Play("honk", p); Play("honk", p, 0.8f, 1.06f, 0.32f); Play("wings", p, 1, 1, 0.1f); break;
                 case "geeseMissed": Play("honk", p, 0.5f); Play("honk", p, 0.4f, 0.95f, 0.5f); break;

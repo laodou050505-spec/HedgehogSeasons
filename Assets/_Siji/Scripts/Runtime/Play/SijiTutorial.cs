@@ -159,7 +159,7 @@ namespace Siji
             switch (s)
             {
                 case 0: Show(Loc.T("栗子会自己走回家"), null, 0); break;
-                case 1: Show(Loc.T("看浮岛两边的小球，它会变成箭头，捏住转动浮岛"), new[] { "arrow:", "hand:" }, 0); spin0 = play.space ? play.space.ManualSpinTotal : 0; break;
+                case 1: Show(Loc.T("看浮岛下方的小球，它会变成箭头，捏住转动浮岛"), new[] { "arrow:", "hand:" }, 0); spin0 = play.space ? play.space.ManualSpinTotal : 0; break;
                 case 2: Show(Loc.T("捏住把手，拖动面板"), new[] { "hand:", "move:" }, 0); drag0 = play.dial ? play.dial.DragCount : 0; break;
                 case 3: Show(Loc.T("竖起大拇指，手腕往右转"), new[] { "s:autumn" }, 1); pulse = 1 << (int)Season.Autumn; break;
                 case 4: Show(Loc.T("秋天水浅，露出踏脚石"), new[] { "s:autumn" }, 0); break;

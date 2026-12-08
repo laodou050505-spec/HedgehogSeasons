@@ -85,6 +85,10 @@ namespace Siji
         public Ray Gaze { get; private set; }
         public bool OnDevice => !Application.isEditor && XRSettings.isDeviceActive;
         public bool EyeTracked { get; private set; }
+        /// <summary>手部追踪的 26 个关节（世界坐标）和半径；[0] 左手 [1] 右手；JointsOk 这一帧是否有效。真手遮挡（SijiHandOccluder）用。</summary>
+        public readonly Vector3[][] JointPos = { new Vector3[26], new Vector3[26] };
+        public readonly float[][] JointRad = { new float[26], new float[26] };
+        public readonly bool[] JointsOk = new bool[2];
         /// <summary>头显当前是否处于手柄输入模式（用于 UI 温和提示玩家放下手柄切回裸手操作）</summary>
         public bool IsControllerMode { get; private set; }
 
@@ -120,6 +124,7 @@ namespace Siji
         void Awake()
         {
             Instance = this;
+            if (!GetComponent<SijiHandOccluder>()) gameObject.AddComponent<SijiHandOccluder>().input = this;   // 真手遮挡
             if (eye.eyeDatas != null)
                 for (int i = 0; i < eye.eyeDatas.Length; i++)
                     eye.eyeDatas[i].SetVersion(PXR_MotionTracking.PXR_EYE_TRACKING_API_VERSION);
@@ -159,22 +164,24 @@ namespace Siji
 
         void ReadHand(bool active, HandType type, HandState h, float dt, int idx)
         {
-            if (!active || !PXR_HandTracking.GetJointLocations(type, ref locs) || locs.isActive == 0 || locs.jointLocations == null) { freezeCnt[idx] = 0; h.Feed(false, default, default, default, 1, false, dt); return; }
+            if (!active || !PXR_HandTracking.GetJointLocations(type, ref locs) || locs.isActive == 0 || locs.jointLocations == null) { freezeCnt[idx] = 0; JointsOk[idx] = false; h.Feed(false, default, default, default, 1, false, dt); return; }
             const ulong need = (ulong)(HandLocationStatus.PositionValid | HandLocationStatus.PositionTracked);
             bool okAll = true;
             Vector3 P(HandJoint j) { var l = locs.jointLocations[(int)j]; if (((ulong)l.locationStatus & need) != need) okAll = false; return ToWorld(l.pose.Position.ToVector3()); }
             var thumb = P(HandJoint.JointThumbTip); var index = P(HandJoint.JointIndexTip);
             var wrist = P(HandJoint.JointWrist); var mid = P(HandJoint.JointMiddleProximal);
             var midTip = P(HandJoint.JointMiddleTip); var ringTip = P(HandJoint.JointRingTip);
-            if (!okAll) { freezeCnt[idx] = 0; h.Feed(false, default, default, default, 1, false, dt); return; }
+            if (!okAll) { freezeCnt[idx] = 0; JointsOk[idx] = false; h.Feed(false, default, default, default, 1, false, dt); return; }
             // 硬件追踪卡帧/冻结帧过滤（连续 14 帧零位移视为冻结，避免幽灵手悬空误触）
             var rw = locs.jointLocations[(int)HandJoint.JointWrist].pose.Position.ToVector3();
             var ri = locs.jointLocations[(int)HandJoint.JointIndexTip].pose.Position.ToVector3();
             if ((rw - prevRawWrist[idx]).sqrMagnitude == 0f && (ri - prevRawIdx[idx]).sqrMagnitude == 0f)
             {
-                if (++freezeCnt[idx] >= 14) { h.Feed(false, default, default, default, 1, false, dt); return; }
+                if (++freezeCnt[idx] >= 14) { JointsOk[idx] = false; h.Feed(false, default, default, default, 1, false, dt); return; }
             }
             else { freezeCnt[idx] = 0; prevRawWrist[idx] = rw; prevRawIdx[idx] = ri; }
+            for (int j = 0; j < 26 && j < locs.jointLocations.Length; j++) { var jl = locs.jointLocations[j]; JointPos[idx][j] = ToWorld(jl.pose.Position.ToVector3()); JointRad[idx][j] = jl.radius; }
+            JointsOk[idx] = true;
             var palm = Vector3.Lerp(wrist, mid, 0.6f);
             // 张开手：中指、无名指都伸直（指尖离掌心远）
             bool open = Vector3.Distance(midTip, palm) > 0.075f && Vector3.Distance(ringTip, palm) > 0.065f;

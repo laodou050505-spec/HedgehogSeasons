@@ -45,7 +45,7 @@ namespace Siji
         /// <summary>SijiPlay.LoadLevel 之后调用：记下这一关的大场景岛心、建投影、按当前模式摆好（直接到位）。</summary>
         public void OnLevelLoaded()
         {
-            EnsureBigY();
+            EnsureBigY(); islandPts.Clear();   // 新关卡：浮岛下沿重新采样
             var lv = Level.transform;
             Home.position = new Vector3(lv.position.x, bigY, lv.position.z);
             BuildExtras();
@@ -55,7 +55,7 @@ namespace Siji
         }
 
         /// <summary>关卡被重建（退一步）后补建投影。</summary>
-        public void RebuildShadow() { if (Level && Level.Path != null) BuildExtras(); }
+        public void RebuildShadow() { islandPts.Clear(); if (Level && Level.Path != null) BuildExtras(); }
 
         /// <summary>每关（重）建：投影、章节主题小浮岛；顺手把很小的装饰物的实时阴影关掉（它们有假的接触阴影，省头显性能）。</summary>
         void BuildExtras()
@@ -198,7 +198,7 @@ namespace Siji
             shadowR.GetPropertyBlock(mpb); mpb.SetColor("_Color", c); shadowR.SetPropertyBlock(mpb);
         }
 
-        // ───────── 转岛箭头：视野里浮岛的左右两侧各一个（大场景在前方小路的左右，小岛在小岛两边）─────────
+        // ───────── 转岛箭头：视野里浮岛下方左右各一个（大场景）；小岛模式在小岛两边 ─────────
         //   捏住不放 = 浮岛往那边持续转（30°/秒）；只捏一下 = 转 15°。“左箭头 → 岛往左转”：左边的景色转到面前。平时是小球，看着停一下才展开。
         Transform arrowRoot; UIButton arrowL, arrowR; Vector3 arrowFwd; bool arrowInit;
         public UIButton ArrowL => arrowL; public UIButton ArrowR => arrowR;
@@ -235,13 +235,13 @@ namespace Siji
             }
             else
             {
-                // 大场景：前方小路的左前 / 右前，放在小路外侧更远处（离岛心 R+0.3）——玩家在岛心，视线都是从中心往外的，
-                // 箭头在交互点后面，永远不会挡住交互点（之前放在小路上方，挡住了鼹鼠，看着鼹鼠却选中了箭头）
-                float rr = Level.Path.R + 0.3f;
-                var yb = y - 0.03f;   // 和浮岛差不多高：是场景里的东西，不跟上面的仪表台挤在一起
-                // 左右各偏 15°：就在正前方浮岛两侧，不用转眼睛去找（以前 42°、24° 都嫌太靠边）
-                pL = new Vector3(lv.position.x, yb, lv.position.z) + Quaternion.AngleAxis(-15, Vector3.up) * arrowFwd * rr;
-                pR = new Vector3(lv.position.x, yb, lv.position.z) + Quaternion.AngleAxis(15, Vector3.up) * arrowFwd * rr;
+                // 大场景（12-08 PICO 评审：箭头和平台重叠，建议放上方或下方 → 放下方）：
+                // 量出这个方向上浮岛在视野里最低的俯角（岛底），箭头再往下约 7°，离头 0.62 米，左右各偏 18°——看起来在平台下方，不压岛面也不挡交互点
+                float dep = Mathf.Clamp(IslandLowDepression(head.position, arrowFwd) + 7f, 38f, 62f);
+                float hd = 0.62f, dy = hd * Mathf.Tan(dep * Mathf.Deg2Rad);
+                var hp = new Vector3(head.position.x, Mathf.Max(head.position.y - dy, FloorY + 0.25f), head.position.z);
+                pL = hp + Quaternion.AngleAxis(-18, Vector3.up) * arrowFwd * hd;
+                pR = hp + Quaternion.AngleAxis(18, Vector3.up) * arrowFwd * hd;
             }
             arrowL.transform.SetPositionAndRotation(pL, Quaternion.LookRotation(pL - head.position, Vector3.up));
             arrowR.transform.SetPositionAndRotation(pR, Quaternion.LookRotation(pR - head.position, Vector3.up));
@@ -250,6 +250,37 @@ namespace Siji
             float spin = SpinHold * 16f * Time.deltaTime;   // 捏住每秒 16°（再慢一点，好对准）
             if (tapLeft > 0) { float st = Mathf.Min(tapLeft, 30f * Time.deltaTime); spin += st * tapDir; tapLeft -= st; }
             if (Mathf.Abs(spin) > 1e-4f) { lv.RotateAround(lv.position, Vector3.up, -spin * play.ArrowSpinSign()); NoteManualSpin(); ManualSpinTotal += Mathf.Abs(spin); }
+        }
+
+        // 浮岛下沿：建关后从岛的网格里抽一批点（浮岛本地坐标），每 0.3 秒按玩家头的位置和朝向算一次“浮岛在这个方向最低露到多少度”
+        readonly List<Vector3> islandPts = new List<Vector3>(); Transform islandPtsOf; float lowDep = 42f, lowDepT;
+        float IslandLowDepression(Vector3 headPos, Vector3 fwd)
+        {
+            var lv = Level.transform;
+            if (islandPtsOf != lv || islandPts.Count == 0)
+            {
+                islandPts.Clear(); islandPtsOf = lv;
+                var isl = lv.Find("Island");
+                if (isl)
+                    foreach (var mf in isl.GetComponentsInChildren<MeshFilter>())
+                    {
+                        if (!mf.sharedMesh || !mf.sharedMesh.isReadable) continue;
+                        var vs = mf.sharedMesh.vertices; int step = Mathf.Max(1, vs.Length / 1500);
+                        for (int i = 0; i < vs.Length; i += step) islandPts.Add(lv.InverseTransformPoint(mf.transform.TransformPoint(vs[i])));
+                    }
+                lowDepT = 0;
+            }
+            if ((lowDepT -= Time.unscaledDeltaTime) > 0) return lowDep;
+            lowDepT = 0.3f;
+            float best = -90; var m = lv.localToWorldMatrix;
+            for (int i = 0; i < islandPts.Count; i++)
+            {
+                var w = m.MultiplyPoint3x4(islandPts[i]) - headPos; var h = new Vector3(w.x, 0, w.z); float hm = h.magnitude;
+                if (hm < 0.1f || hm > 2.5f || Vector3.Dot(h, fwd) < hm * 0.82f) continue;   // 只看正前方 ±35° 内
+                float d = Mathf.Atan2(-w.y, hm) * Mathf.Rad2Deg; if (d > best) best = d;
+            }
+            lowDep = best > -90 ? best : 42f;
+            return lowDep;
         }
 
         /// <summary>转岛箭头按钮：整个按钮就是一支胖胖的毛毡箭头（暖黄色、鼓起来、沿边一圈缝线），指向浮岛转动的方向。</summary>

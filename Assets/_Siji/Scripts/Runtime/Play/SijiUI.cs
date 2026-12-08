@@ -878,7 +878,7 @@ namespace Siji
                 ("turnR", "竖起大拇指\n手腕往右转：下一季", p => UIKit.TurnChip(howto, p, 0.06f, 1)),
                 ("turnL", "竖起大拇指\n手腕往左转：上一季", p => UIKit.TurnChip(howto, p, 0.06f, -1)),
                 ("pinch", "看着亮起的交互点\n捏一下手指", p => UIKit.HandChip(howto, p, 0.06f)),
-                ("spin", "看着浮岛两边的小球\n捏住：浮岛往那边转", p => UIKit.ArrowChip(howto, p, 0.06f)),
+                ("spin", "看着浮岛下方的小球\n捏住：浮岛往那边转", p => UIKit.ArrowChip(howto, p, 0.06f)),
                 ("move", "捏住面板下的把手\n拖到舒服的位置", p => UIKit.MoveChip(howto, p, 0.06f)),
             };
             var line1 = new List<TMPro.TextMeshPro>(); var line2 = new List<TMPro.TextMeshPro>();
@@ -1062,7 +1062,7 @@ namespace Siji
             else UIKit.Sticker(caption, "hog", new Vector3(-w / 2 + 0.045f, 0, -0.012f), 0.058f);
             UIKit.CamLight(caption); SetLayer(caption);
             PlaceAboveHome(caption, 0.75f, 0.2f);
-            SijiAudio.I?.Play(i == 0 ? "reward" : "season_magic");
+            SijiAudio.I?.Play(i == 0 ? "reward" : "season");   // 音效表里叫 season（文件名才是 season_magic）
         }
         void TickEnding(float dt)
         {
