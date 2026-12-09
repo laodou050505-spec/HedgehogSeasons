@@ -236,12 +236,14 @@ namespace Siji
             else
             {
                 // 大场景（12-08 PICO 评审：箭头和平台重叠，建议放上方或下方 → 放下方）：
-                // 量出这个方向上浮岛在视野里最低的俯角（岛底），箭头再往下约 7°，离头 0.62 米，左右各偏 18°——看起来在平台下方，不压岛面也不挡交互点
-                float dep = Mathf.Clamp(IslandLowDepression(head.position, arrowFwd) + 7f, 38f, 62f);
+                // 量出这个方向上浮岛在视野里最低的俯角（岛底），箭头再往下约 5°，离头 0.62 米，左右各偏 9°——看起来在平台下方，不压岛面也不挡交互点。
+                // 不再更靠外、更靠下（原来 +7°、左右 18°）：站着玩时身前准备捏的手大约在俯角 50~60°、左右 20° 一带，
+                // 箭头放在那里会被真手（SijiHandOccluder 的真手遮挡）盖住，看不见小球；收到 +5° / 9° 后眼高 1.2~1.8 米都避开了手
+                float dep = Mathf.Clamp(IslandLowDepression(head.position, arrowFwd) + 5f, 38f, 62f);
                 float hd = 0.62f, dy = hd * Mathf.Tan(dep * Mathf.Deg2Rad);
                 var hp = new Vector3(head.position.x, Mathf.Max(head.position.y - dy, FloorY + 0.25f), head.position.z);
-                pL = hp + Quaternion.AngleAxis(-18, Vector3.up) * arrowFwd * hd;
-                pR = hp + Quaternion.AngleAxis(18, Vector3.up) * arrowFwd * hd;
+                pL = hp + Quaternion.AngleAxis(-9, Vector3.up) * arrowFwd * hd;
+                pR = hp + Quaternion.AngleAxis(9, Vector3.up) * arrowFwd * hd;
             }
             arrowL.transform.SetPositionAndRotation(pL, Quaternion.LookRotation(pL - head.position, Vector3.up));
             arrowR.transform.SetPositionAndRotation(pR, Quaternion.LookRotation(pR - head.position, Vector3.up));
